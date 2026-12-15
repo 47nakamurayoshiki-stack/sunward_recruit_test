@@ -77,29 +77,41 @@
 
   /* ---------- ヘッダー: スクロール中は隠す / 静止で表示 ---------- */
   var header = document.getElementById('header');
-  var lastY = window.scrollY, idleTimer = null;
-  function showHeader() {
-    header.classList.remove('is-hide');
+  var IDLE = 350;
+  var idleTimer = null, rafId = 0, lastY = getY(), lastMoveAt = 0;
+  function getY() {
+    return window.pageYOffset || doc.scrollTop || (document.body && document.body.scrollTop) || 0;
   }
-  window.addEventListener('scroll', function () {
-    var y = window.scrollY;
+  function showHeader() { header.classList.remove('is-hide'); }
+  function hideHeader() {
+    if (doc.classList.contains('is-nav-open')) return;
+    if (getY() > 10) header.classList.add('is-hide');
+  }
+  function onMove() {
+    var y = getY();
     header.classList.toggle('is-solid', y > 80);
-    if (Math.abs(y - lastY) > 0 && !doc.classList.contains('is-nav-open')) {
-      if (y > 10) header.classList.add('is-hide');
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(showHeader, 350);
-    }
-    lastY = y;
+    hideHeader();
+    lastMoveAt = Date.now();
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function () { if (Date.now() - lastMoveAt >= IDLE - 20) { showHeader(); } }, IDLE);
     if (y <= 10) showHeader();
-  }, { passive: true });
-
-  window.addEventListener('touchmove', function () {
-    if (window.scrollY > 10 && !doc.classList.contains('is-nav-open')) {
-      header.classList.add('is-hide');
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(showHeader, 350);
-    }
-  }, { passive: true });
+  }
+  // iOS Safari はスクロール(慣性含む)中に scroll イベントが間引かれるため、
+  // スクロール開始後は rAF でスクロール位置を監視して「動いている間」を判定する
+  function poll() {
+    var y = getY();
+    if (Math.abs(y - lastY) > 0) { lastY = y; onMove(); }
+    if (Date.now() - lastMoveAt < 1200) rafId = requestAnimationFrame(poll); else rafId = 0;
+  }
+  function startPoll() {
+    lastMoveAt = Date.now();
+    if (!rafId) { lastY = getY(); rafId = requestAnimationFrame(poll); }
+  }
+  window.addEventListener('scroll', function () { lastY = getY(); onMove(); startPoll(); }, { passive: true });
+  document.addEventListener('scroll', function () { onMove(); startPoll(); }, { passive: true, capture: true });
+  window.addEventListener('touchstart', startPoll, { passive: true });
+  window.addEventListener('touchmove', function () { startPoll(); hideHeader(); }, { passive: true });
+  window.addEventListener('wheel', startPoll, { passive: true });
 
   /* ---------- グローバルナビ ---------- */
   var menuBtn = document.querySelector('.menu-btn');
