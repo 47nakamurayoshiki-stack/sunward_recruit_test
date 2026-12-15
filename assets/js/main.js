@@ -6,14 +6,23 @@
 
   /* ---------- FV シーケンス: 1 背景のみ → 2 コンテンツ → 3 キャッチ → 4 写真ズーム ---------- */
   function startFV() {
-    if (reduce) { doc.classList.add('is-fv-2', 'is-fv-3'); return; }
-    setTimeout(function () { doc.classList.add('is-fv-2'); }, 700);
-    setTimeout(function () { doc.classList.add('is-fv-3'); }, 2300);
+    if (reduce) { doc.classList.add('is-fv-2', 'is-fv-3', 'is-splash-out'); return; }
+    // PC: ロゴ演出(スプラッシュ) → FVシーケンス
+    var base = 0;
+    if (doc.classList.contains('has-splash')) {
+      requestAnimationFrame(function () { doc.classList.add('is-splash-in'); });
+      setTimeout(function () { doc.classList.add('is-splash-out'); }, 1900);
+      base = 2300;
+    }
+    setTimeout(function () { doc.classList.add('is-fv-2'); }, base + 700);
+    setTimeout(function () { doc.classList.add('is-fv-3'); }, base + 2300);
   }
-  if (document.readyState === 'complete') startFV();
-  else window.addEventListener('load', startFV);
-  // 画像読み込みが遅い場合の保険
-  setTimeout(function () { if (!doc.classList.contains('is-fv-2')) startFV(); }, 4000);
+  var fvStarted = false;
+  function startOnce() { if (fvStarted) return; fvStarted = true; startFV(); }
+  if (document.readyState === 'complete') startOnce();
+  else window.addEventListener('load', startOnce);
+  // 読み込みが遅い場合の保険
+  setTimeout(startOnce, 3000);
 
   /* ---------- スクロール連動リビール ---------- */
   var targets = [].slice.call(document.querySelectorAll('.js-reveal'));
@@ -31,6 +40,8 @@
     pending = pending.filter(function (el) {
       var r = el.getBoundingClientRect();
       if (r.top < line && r.bottom > 0) {
+        var im = el.tagName === 'IMG' ? el : el.querySelector('img');
+        if (im && !im.complete) return true; // 画像読み込み完了後に表示(唐突な出現を防ぐ)
         el.classList.add('is-inview');
         if (el.classList.contains('js-count')) countUp(el);
         el.querySelectorAll('.js-count').forEach(countUp);
@@ -43,6 +54,7 @@
   window.addEventListener('scroll', req, { passive: true });
   window.addEventListener('resize', req);
   window.addEventListener('load', req);
+  document.querySelectorAll('img').forEach(function (im) { if (!im.complete) im.addEventListener('load', req); });
   req();
 
   /* ---------- カウントアップ ---------- */
@@ -75,10 +87,18 @@
     if (Math.abs(y - lastY) > 0 && !doc.classList.contains('is-nav-open')) {
       if (y > 10) header.classList.add('is-hide');
       clearTimeout(idleTimer);
-      idleTimer = setTimeout(showHeader, 250);
+      idleTimer = setTimeout(showHeader, 350);
     }
     lastY = y;
     if (y <= 10) showHeader();
+  }, { passive: true });
+
+  window.addEventListener('touchmove', function () {
+    if (window.scrollY > 10 && !doc.classList.contains('is-nav-open')) {
+      header.classList.add('is-hide');
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(showHeader, 350);
+    }
   }, { passive: true });
 
   /* ---------- グローバルナビ ---------- */
